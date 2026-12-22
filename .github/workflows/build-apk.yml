@@ -1,0 +1,117 @@
+name: Build APK Absensi 3
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Siapkan Android SDK & lisensi
+        run: |
+          SDK_ROOT="${ANDROID_HOME}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | head -n 1)"
+          fi
+          echo "Using SDKMANAGER: $SDKMANAGER"
+          set +e
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          set -e
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Siapkan folder www dari index.html lokal
+        run: |
+          mkdir -p www
+          if [ -f index.html ]; then
+            cp index.html www/index.html
+          else
+            echo "ERROR: index.html tidak ditemukan di root repository"
+            exit 1
+          fi
+
+      - name: Install dependensi dari package.json
+        run: |
+          if [ -f package.json ]; then
+            npm install --no-audit --no-fund
+          else
+            npm init -y
+            npm install --no-save @capacitor/core@^6.0.0 @capacitor/cli@^6.0.0 @capacitor/android@^6.0.0
+          fi
+
+      - name: Pastikan capacitor.config.json untuk Absensi 3
+        run: |
+          if [ ! -f capacitor.config.json ]; then
+            cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.komunitas.absensi3",
+            "appName": "Absensi Anggota 3",
+            "webDir": "www",
+            "android": {
+              "allowMixedContent": false
+            }
+          }
+          EOF
+          fi
+
+      - name: Inisialisasi & sinkronisasi proyek Android
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Pastikan local.properties mengarah ke SDK
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
+
+      - name: Pastikan applicationId & nama aplikasi unik
+        run: |
+          APP_ID="com.komunitas.absensi3"
+          if [ -f android/app/build.gradle ]; then
+            sed -i "s/applicationId \".*\"/applicationId \"$APP_ID\"/" android/app/build.gradle
+          fi
+          if [ -f android/app/src/main/res/values/strings.xml ]; then
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p = "android/app/src/main/res/values/strings.xml"
+          tree = ET.parse(p)
+          root = tree.getroot()
+          for el in root.findall("string"):
+              if el.attrib.get("name") in ("app_name", "title_activity_main"):
+                  el.text = "Absensi Anggota 3"
+          tree.write(p, encoding="utf-8", xml_declaration=True)
+          PY
+          fi
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: absensi-3-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
