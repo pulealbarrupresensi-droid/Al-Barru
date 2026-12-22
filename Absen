@@ -1,0 +1,7 @@
+absensi-anggota-3/
+├── index.html                        # File aplikasi absensi (v5/v6)
+├── package.json                      # Dependensi & skrip Capacitor
+├── capacitor.config.json             # Identitas unik aplikasi ke-3
+└── .github/
+    └── workflows/
+        └── build-apk.yml             # Workflow otomatis pembuat APK
