@@ -1,0 +1,8 @@
+{
+  "appId": "com.komunitas.absensi3",
+  "appName": "Absensi Anggota 3",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
